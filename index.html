@@ -246,6 +246,9 @@ input[type=checkbox]{width:auto;margin:0 10px 0 0;padding:0}.swl{display:flex;al
   <div class="two"><button class="btn" onclick="expo()">⬇️ Sauvegarder</button><button class="btn" onclick="document.getElementById('xFile').click()">⬆️ Restaurer</button></div>
   <input type="file" id="xFile" accept=".json,application/json" hidden>
   <div class="sub" id="xMsg" style="margin-top:8px"></div></div>
+  <div class="card"><b>Export pour Emma</b><div class="sub" style="margin:4px 0 10px">Tes fiches, notes, favoris, produits et ton journal, en fichiers .json dans un dossier daté (zip). Lecture seule.</div>
+  <button class="btn" id="emGo" style="width:100%">📤 Exporter pour Emma</button>
+  <div class="sub" id="emMsg" style="margin-top:8px"></div></div>
 </div>
 
 <div id="v-dosha" class="view">
@@ -1446,6 +1449,53 @@ function renderProd(){
 function prVT(id){prRead();PRS.v=PRS.v.includes(id)?PRS.v.filter(x=>x!==id):[...PRS.v,id];renderProd()}
 function prVoie(id){const a=PRD.filter(p=>(p.v||[]).includes(id));return`<b style="display:block;margin-top:8px">Produits de l’école</b>`+a.map(p=>`<div style="margin:6px 0"><a class="lkc" style="border:0;background:#f5e8c9" href="${esc(prUrl(p))}" target="_blank" rel="noopener">🛒 ${esc(p.b)} · ${esc(p.n)} ↗</a><div class="sub">${[...p.c,...(p.x||[])].map(esc).join(" + ")}</div>${p.t?`<div class="sub">${esc(p.t)}</div>`:""}</div>`).join("")+`<button class="lkc" style="border:0" onclick="prForm('','${id}')">＋ Produit pour cette voie</button>`}
 function dtxTf(pl,nu){const tis=pl.map(n=>{const q=PP[normName(n)],d=dtxFiche(n);return q?`<div style="margin:4px 0">${d.i||"🌿"} <b>${esc(n)}</b> : ${esc(q.mode)}${q.t?", "+esc(q.t):""}${q.sec?` <button class="lkc" style="border:0" onclick="tmStart(${q.sec},'${prQ(n.replace(/'/g,"’"))}')">⏱ ${Math.round(q.sec/60)} min</button>`:""}</div>`:""}).join(""),fo=[...new Set(nu.flatMap(n=>{const m=MVD[normName(n)];return m?m.a:[]}))].slice(0,12);return(tis?`<b style="display:block;margin-top:8px">Tisanes et préparations</b>${tis}<div class="sub">Repères généraux : les précautions sont dans chaque fiche.</div>`:"")+(fo.length?`<b style="display:block;margin-top:8px">Aliments riches</b><div>${fo.map(x=>`<button class="lkc" style="border:0" onclick="sgOpen('a','${prQ(x)}')">${esc(x)}</button>`).join("")}</div><div class="sub">Touche un aliment pour voir les minéraux et vitamines qu’il apporte.</div>`:"")}
+</script>
+<script>
+/* Export pour Emma : lit les données, ne les modifie jamais */
+(()=>{
+const txt=(v,n)=>{const t=document.createElement("textarea");t.innerHTML=String(v==null?"":v).replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]*>/g,"");return t.value.trim().slice(0,n)};
+const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.codePointAt(0),16777619);return (h>>>0).toString(36)};
+const day=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())};
+const iso=v=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v||"");return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):null};
+const item=(id,title,date,details,tags)=>({id,type:"note",title:txt(title,120)||"Sans titre",date,details:txt(details,15000),tags});
+function collect(){
+  const out=[],seen={};
+  J.forEach(x=>{let id="herbarium-journal-"+hash([x.d,x.i,x.e,x.n].join("|"));seen[id]=(seen[id]||0)+1;if(seen[id]>1)id+="-"+seen[id];
+    out.push(item(id,"Journal : "+(x.i||"Observation"),iso(x.d),[x.e,x.n].filter(Boolean).join("\n"),["journal"]))});
+  D.forEach(d=>{const k=nk(d),mine=!!d.c,edit=!d.c&&!!O[d.o],note=k in NT,fav=F.includes(k);
+    if(!(mine||edit||note||fav))return;
+    const L=(t,v)=>{const s=Array.isArray(v)?v.join(", "):v;return s&&s!=="—"?t+" : "+s:""};
+    const body=[L("Mes notes",nt(d)),L("Type",d.t),L("Besoins",d.b),L("Maux",d.m),L("Émotions",d.e),L("Usage",d.u),L("Précautions",d.p),L("Tradition",d.tr),L("Nom latin",d.l),L("Préparation",d.pr),L("Constituants",d.co),L("Systèmes",d.sy)].filter(Boolean).join("\n");
+    out.push(item("herbarium-fiche-"+k,d.n,null,body,["fiche",mine&&"créée",edit&&"modifiée",note&&"avec note",fav&&"favori"].filter(Boolean)))});
+  PRD.forEach(p=>out.push(item("herbarium-produit-"+p.id,[p.n,p.b].filter(Boolean).join(" — "),null,[p.t,(p.c||[]).join(", "),p.u].filter(Boolean).join("\n"),["produit"])));
+  return out}
+const enc=new TextEncoder();
+function split(items,stamp){
+  const make=a=>JSON.stringify({app:"herbarium",exported_at:stamp,items:a});
+  const parts=[];let cur=[],size=200;
+  items.forEach(it=>{const n=enc.encode(JSON.stringify(it)).length+1;if(cur.length&&(cur.length>=200||size+n>1000000)){parts.push(cur);cur=[];size=200}cur.push(it);size+=n});
+  parts.push(cur);return parts.map(make)}
+const T=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+const crc=b=>{let c=-1;for(const x of b)c=T[(c^x)&255]^(c>>>8);return (c^-1)>>>0};
+function zip(files){
+  const body=[],dir=[];let off=0,dlen=0;const now=new Date();
+  const tm=now.getHours()<<11|now.getMinutes()<<5|now.getSeconds()>>1,dt=(now.getFullYear()-1980)<<9|(now.getMonth()+1)<<5|now.getDate();
+  const head=(len,f)=>{const b=new Uint8Array(len),v=new DataView(b.buffer);f(v);return b};
+  files.forEach(([name,text])=>{const n=enc.encode(name),d=enc.encode(text),c=crc(d);
+    const com=(v,o)=>{v.setUint16(o,20,true);v.setUint16(o+2,0x800,true);v.setUint16(o+6,tm,true);v.setUint16(o+8,dt,true);v.setUint32(o+10,c,true);v.setUint32(o+14,d.length,true);v.setUint32(o+18,d.length,true);v.setUint16(o+22,n.length,true)};
+    const l=head(30,v=>{v.setUint32(0,0x04034b50,true);com(v,4)});
+    const e=head(46,v=>{v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);com(v,6);v.setUint32(42,off,true)});
+    body.push(l,n,d);dir.push(e,n);off+=30+n.length+d.length;dlen+=46+n.length});
+  const end=head(22,v=>{v.setUint32(0,0x06054b50,true);v.setUint16(8,files.length,true);v.setUint16(10,files.length,true);v.setUint32(12,dlen,true);v.setUint32(16,off,true)});
+  return new Blob([...body,...dir,end],{type:"application/zip"})}
+document.getElementById("emGo").onclick=()=>{const m=document.getElementById("emMsg");try{
+  const items=collect();if(!items.length){m.textContent="Rien à exporter pour l’instant.";return}
+  const folder="herbarium-export-"+day(),parts=split(items,new Date().toISOString());
+  const files=parts.map((t,i)=>[folder+"/herbarium"+(parts.length>1?"-part"+(i+1):"")+".json",t]);
+  const a=document.createElement("a");a.href=URL.createObjectURL(zip(files));a.download=folder+".zip";document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+  m.textContent=items.length+" éléments exportés dans "+folder+".zip"}catch(e){m.textContent="Échec de l’export : "+e.message}};
+})();
 </script>
 </body>
 </html>
