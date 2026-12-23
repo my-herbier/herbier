@@ -1457,17 +1457,37 @@ const txt=(v,n)=>{const t=document.createElement("textarea");t.innerHTML=String(
 const hash=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.codePointAt(0),16777619);return (h>>>0).toString(36)};
 const day=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())};
 const iso=v=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v||"");return m?m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0"):null};
-const item=(id,title,date,details,tags)=>({id,type:"note",title:txt(title,120)||"Sans titre",date,details:txt(details,15000),tags});
+const LB={gest:"Gestes",ali:"Aliments",ev:"À éviter",txt:"Description",conseils:"Conseils",zones:"Zones du corps",note:"Note",rythme:"Rythme",al:"Aliments",plantes:"Plantes",ms:"",esprit:"Esprit",org:"Organes",sais:"Saison",sav:"Saveur",couleur:"Couleur",clim:"Climat",ok:"En équilibre",des:"En déséquilibre",gestes:"Gestes",aliments:"Aliments",el:"Élément",qual:"Qualités",mom:"Moment",corps:"Corps",role:"Rôle",ge:"Gestes et aliments",m:"Maux",n:"Nom",t:"Type",b:"Besoins",e:"Émotions",tr:"Tradition",u:"Usage",p:"Précautions",l:"Nom latin",pr:"Propriétés",co:"Constituants",sy:"Systèmes",family:"Famille",part:"Partie utilisée",summary:"Résumé",proof:"Niveau de preuve",garden:"Au jardin",categories:"Catégories",v4use:"Utilisation",v4safe:"Sécurité",origin:"Origine",size:"Taille",exposure:"Exposition",prep:"Préparation",advice:"Conseil",ul:"Utilisations",sources:"Sources",benefits:"Bienfaits",associations:"Associations",trad:"Lecture traditionnelle",pl:"Plantes",w:"Attention",mode:"Mode",sec:"",pid:"",cr:"Récolte (Costa Rica)",qc:"Récolte (Québec)",adv:"Conseil",intro:"Introduction",sys:"Systèmes du corps",causes:"Causes possibles",emoTxt:"Stress et émotions",emo:"Émotions liées",habits:"Habitudes",first:"Première intention",plantNote:"Note sur les plantes",order:"",match:"",notes:"Notes",cautions:"Précautions",red:"Quand consulter",src:"Sources",i:"",col:"",id:"",o:"",c:"",_z:"",v:"",x:""};
+const flat=v=>{if(v==null||v===false)return "";if(typeof v!=="object")return txt(v,15000);if(Array.isArray(v))return v.map(flat).filter(Boolean).join(v.some(x=>typeof x==="object"||String(x).length>60)?"\n":", ");return Object.entries(v).map(([k,x])=>{const l=k in LB?LB[k]:k,s=flat(x);return !s||s==="—"||(k in LB&&!l)?"":l+" : "+s}).filter(Boolean).join("\n")};
+const slug=s=>normName(s).replace(/ /g,"-").slice(0,60);
+const item=(id,title,details,tags,date=null,usable=true)=>({id,type:"note",title:txt(title,120)||"Sans titre",date,details,tags,usable});
 function collect(){
   const out=[],seen={};
+  /* un texte trop long est coupé en plusieurs notes, rien n'est perdu */
+  const add=(id,title,details,tags,date,usable)=>{const parts=[];let s=details||"";while(s.length>14000){let c=s.lastIndexOf("\n",14000);if(c<7000)c=14000;parts.push(s.slice(0,c));s=s.slice(c).trim()}parts.push(s);
+    parts.forEach((p,i)=>out.push(item(i?id+"-"+(i+1):id,parts.length>1?title+" ("+(i+1)+"/"+parts.length+")":title,p,tags,date,usable)))};
   J.forEach(x=>{let id="herbarium-journal-"+hash([x.d,x.i,x.e,x.n].join("|"));seen[id]=(seen[id]||0)+1;if(seen[id]>1)id+="-"+seen[id];
-    out.push(item(id,"Journal : "+(x.i||"Observation"),iso(x.d),[x.e,x.n].filter(Boolean).join("\n"),["journal"]))});
-  D.forEach(d=>{const k=nk(d),mine=!!d.c,edit=!d.c&&!!O[d.o],note=k in NT,fav=F.includes(k);
-    if(!(mine||edit||note||fav))return;
-    const L=(t,v)=>{const s=Array.isArray(v)?v.join(", "):v;return s&&s!=="—"?t+" : "+s:""};
-    const body=[L("Mes notes",nt(d)),L("Type",d.t),L("Besoins",d.b),L("Maux",d.m),L("Émotions",d.e),L("Usage",d.u),L("Précautions",d.p),L("Tradition",d.tr),L("Nom latin",d.l),L("Préparation",d.pr),L("Constituants",d.co),L("Systèmes",d.sy)].filter(Boolean).join("\n");
-    out.push(item("herbarium-fiche-"+k,d.n,null,body,["fiche",mine&&"créée",edit&&"modifiée",note&&"avec note",fav&&"favori"].filter(Boolean)))});
-  PRD.forEach(p=>out.push(item("herbarium-produit-"+p.id,[p.n,p.b].filter(Boolean).join(" — "),null,[p.t,(p.c||[]).join(", "),p.u].filter(Boolean).join("\n"),["produit"])));
+    add(id,"Journal : "+(x.i||"Observation"),[x.d,x.e,x.n].filter(Boolean).join("\n"),["journal"],iso(x.d))});
+  D.forEach(d=>{const k=nk(d),key=normName(d.n),m=MVD[key];
+    const o=Object.assign({},d);delete o.n;
+    const body=[nt(d)?"Mes notes : "+txt(nt(d),5000):"",flat(o),d.v&&EVL[d.v]?"Preuves : "+EVL[d.v]:"",PP[key]?"— Préparation —\n"+flat(PP[key]):"",HX[d.n]?"— Fiche pratique —\n"+flat(HX[d.n]):"",m?"— Carence —\n"+flat({"Signes possibles":m.s,"Aliments riches":m.a,"À savoir":m.n}):""].filter(Boolean).join("\n");
+    add("herbarium-fiche-"+k,d.n,body,["fiche",d.t,d.c&&"créée",!d.c&&O[d.o]&&"modifiée",k in NT&&"avec note",F.includes(k)&&"favori"].filter(Boolean))});
+  Object.entries(TOPICS).forEach(([name,T])=>{const mt=T.match||{},list=D.filter(d=>["b","m","e"].some(f=>(d[f]||[]).some(x=>(mt[f]||[]).includes(x)))).map(d=>d.n);
+    add("herbarium-sujet-"+slug(name),"Sujet : "+name,"Fiches liées : "+list.join(", ")+"\n"+flat(T),["sujet"])});
+  const page=(id,title,data)=>{const s=flat(data);if(s)add("herbarium-page-"+id,title,s,["page"])};
+  Object.values(DOSHA).forEach(x=>page("dosha-"+slug(x.n),"Ayurveda : "+x.n,x));
+  Object.entries(ELEM).forEach(([n,x])=>page("element-"+slug(n),"Élément : "+n,x));
+  page("corps","Corps et émotions",CORPS);
+  page("saisons","Saisons",SEAS);page("saisons-costa-rica","Saisons au Costa Rica",TROP);page("saisons-quebec","Saisons au Québec",QC);
+  DTX_V.forEach(x=>page("detox-"+x.id,"Détox : "+x.t,{"Rôle":x.role,"Plantes":x.x,"Gestes et aliments":x.ge,"Précautions":x.pr,"Autres":Object.fromEntries(Object.entries(x).filter(([k])=>!["id","i","t","role","x","ge","pr"].includes(k)))}));
+  PRD.forEach(p=>add("herbarium-produit-"+p.id,[p.n,p.b].filter(Boolean).join(" — "),[p.t,p.c&&p.c.length?"Ingrédients : "+p.c.join(", "):"",p.x&&p.x.length?"Autres ingrédients : "+p.x.join(", "):"",p.u].filter(Boolean).join("\n"),["produit"]));
+  if(H.length)add("herbarium-moi-profil","Mon profil de santé","Mon profil : "+H.map(k=>WL[k]||k).join(", "),["moi"]);
+  [["n","Ma constitution de naissance"],["v","Mon déséquilibre actuel"]].forEach(([k,t])=>{const r=dsScore(k);if(r.done)add("herbarium-moi-dosha-"+k,t,["Vata","Pitta","Kapha"].map((n,i)=>n+" : "+r.p[i]+" %").join(", "),["moi"])});
+  const hist=dxLoad();if(hist.length)add("herbarium-moi-dosha-suivi","Suivi de mes doshas",hist.map(x=>x.d+" : Vata "+x.p[0]+", Pitta "+x.p[1]+", Kapha "+x.p[2]).join("\n"),["moi"]);
+  const fav=D.filter(d=>F.includes(nk(d))).map(d=>txt(d.n,100));if(fav.length)add("herbarium-moi-favoris","Mes fiches favorites",fav.join(", "),["moi"]);
+  const th=thFav();if(th.length)add("herbarium-moi-pensees","Mes pensées préférées",th.join("\n"),["moi"]);
+  /* index du dictionnaire (noms et pages seulement), pour l'étape suivante */
+  add("herbarium-index-martel","Index du dictionnaire Martel","Décalage de page : "+dOffV()+"\n"+DX.map(x=>x[0]+" | "+x[1]).join("\n"),["index"],null,false);
   return out}
 const enc=new TextEncoder();
 function split(items,stamp){
